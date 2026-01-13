@@ -1,0 +1,445 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Calendar, 
+  MapPin, 
+  CloudSun, 
+  Utensils, 
+  Camera, 
+  ShoppingBag, 
+  Hotel, 
+  Car, 
+  Navigation, 
+  Plus, 
+  X, 
+  CheckCircle2, 
+  Phone,
+  Home,
+  Search,
+  ChevronRight,
+  Star,
+  Globe,
+  ImageIcon,
+  Trash2,
+  Info,
+  Upload,
+  Image as LucideImage,
+  Plane,
+  Key
+} from 'lucide-react';
+
+// --- 全球行程主數據庫 ---
+const INITIAL_DESTINATIONS = {
+  'miyakojima': {
+    title: "宮古島。海島夏旅",
+    country: "日本, 沖繩",
+    image: "https://images.unsplash.com/photo-1542614392-4395ecd345ece?auto=format&fit=crop&q=80&w=800",
+    days: 5,
+    rating: 4.9,
+    weather: [
+      { date: "06/15", temp: "28/24°C", rain: "10%", suggest: "短袖+薄防曬外套" },
+      { date: "06/16", temp: "26/22°C", rain: "60%", suggest: "短袖+輕便雨衣" }
+    ],
+    shopping: [
+      { id: 1, name: "雪鹽餅乾", budget: "1500 JPY", completed: false },
+      { id: 2, name: "Orion 啤酒杯", budget: "2000 JPY", completed: true }
+    ],
+    transport: [
+      { id: 501, type: "租車", provider: "Toyota Rent-a-car", detail: "預約號碼: ABC12345", location: "宮古機場取車" }
+    ],
+    itinerary: [
+      {
+        day: 1,
+        date: "2026.06.15",
+        location: "宮古島北部",
+        items: [
+          { id: 101, type: "景點", name: "砂山海灘", desc: "著名的拱形岩石，是宮古島最經典的打卡聖地。", tags: ["必拍"] }
+        ]
+      }
+    ]
+  },
+  'kyoto': {
+    title: "京都。古都漫步",
+    country: "日本, 京都",
+    image: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&q=80&w=800",
+    days: 4,
+    rating: 4.8,
+    weather: [{ date: "11/12", temp: "15/8°C", rain: "0%", suggest: "發熱衣" }],
+    shopping: [{ id: 3, name: "宇治抹茶粉", budget: "3000 JPY", completed: false }],
+    transport: [{ id: 502, type: "大眾運輸", provider: "JR Haruka", detail: "機場 -> 京都", location: "月台 30" }],
+    itinerary: [
+      { day: 1, date: "2025.11.12", location: "東山區", items: [{ id: 301, type: "景點", name: "清水寺", desc: "眺望京都市景，體驗最道地的古都風情。", tags: ["必朝聖"] }] }
+    ]
+  }
+};
+
+const CATEGORY_ICONS = {
+  "食物": <Utensils size={14} />,
+  "活動": <Camera size={14} />,
+  "購物": <ShoppingBag size={14} />,
+  "景點": <MapPin size={14} />,
+  "酒店": <Hotel size={14} />,
+  "交通": <Car size={14} />
+};
+
+const App = () => {
+  const [view, setView] = useState('home');
+  const [activeTab, setActiveTab] = useState('行程');
+  const [activeDay, setActiveDay] = useState(1);
+  const [selectedDestId, setSelectedDestId] = useState('miyakojima');
+  const [destinations, setDestinations] = useState(INITIAL_DESTINATIONS);
+  
+  const [showAddItineraryItem, setShowAddItineraryItem] = useState(false);
+  const [showShoppingAdd, setShowShoppingAdd] = useState(false);
+  const [showCreateDest, setShowCreateDest] = useState(false);
+  const [showTransportAdd, setShowTransportAdd] = useState(false);
+
+  const [newItineraryItem, setNewItineraryItem] = useState({ name: '', type: '景點', desc: '' });
+  const [newShopItem, setNewShopItem] = useState({ name: '', budget: '' });
+  const [newDest, setNewDest] = useState({ title: '', country: '' });
+  const [newTransport, setNewTransport] = useState({ type: '租車', provider: '', detail: '', location: '' });
+
+  const fileInputRef = useRef(null);
+  const [uploadingDestId, setUploadingDestId] = useState(null);
+
+  const currentDest = destinations[selectedDestId];
+
+  useEffect(() => {
+    // 載入思源宋體 (Noto Serif TC)
+    const link = document.createElement('link');
+    link.href = 'https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@400;500;700;900&display=swap';
+    link.rel = 'stylesheet';
+    document.head.appendChild(link);
+  }, []);
+
+  const handleSelectDest = (id) => {
+    setSelectedDestId(id);
+    setActiveDay(1);
+    setActiveTab('行程');
+    setView('itinerary');
+  };
+
+  const handleImageUpload = (event) => {
+    const file = event.target.files[0];
+    if (file && uploadingDestId) {
+      const imageUrl = URL.createObjectURL(file);
+      setDestinations(prev => ({
+        ...prev,
+        [uploadingDestId]: {
+          ...prev[uploadingDestId],
+          image: imageUrl
+        }
+      }));
+      setUploadingDestId(null);
+    }
+  };
+
+  const triggerImagePicker = (e, id) => {
+    e.stopPropagation(); // 防止觸發卡片的 onClick 進入詳情頁
+    setUploadingDestId(id);
+    fileInputRef.current.click();
+  };
+
+  const createNewDestination = () => {
+    if (!newDest.title) return;
+    const id = `dest_${Date.now()}`;
+    setDestinations(prev => ({ ...prev, [id]: {
+      title: newDest.title,
+      country: newDest.country || "未知地點",
+      image: "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&q=80&w=800",
+      days: 1,
+      weather: [{ date: "今日", temp: "--/--°C", rain: "0%", suggest: "無" }],
+      shopping: [],
+      transport: [],
+      itinerary: [{ day: 1, date: "TBD", location: "市區", items: [] }]
+    }}));
+    setNewDest({ title: '', country: '' });
+    setShowCreateDest(false);
+  };
+
+  const HomePage = () => (
+    <div className="animate-in fade-in duration-500 pb-20">
+      <header className="px-6 pt-10 pb-6">
+        <h2 className="text-[10px] font-bold text-[#507ea4] tracking-[0.3em] uppercase mb-1">Explore Life</h2>
+        <h1 className="text-2xl font-black text-gray-900 tracking-tight">我想去哪裡？</h1>
+        <div className="mt-5 flex bg-white rounded-xl p-3 border border-gray-100 shadow-sm">
+          <Search size={18} className="text-gray-300 mr-3" />
+          <input type="text" placeholder="搜尋目的地..." className="bg-transparent outline-none text-xs w-full font-medium" />
+        </div>
+      </header>
+
+      <div className="px-6 mb-8">
+        <div className="flex justify-between items-center mb-4">
+          <h3 className="text-base font-bold text-gray-800">行程庫</h3>
+          <button 
+            onClick={() => setShowCreateDest(true)}
+            className="flex items-center gap-1 bg-[#507ea4] text-white px-3 py-1.5 rounded-lg text-[10px] font-bold shadow-md active:scale-95"
+          >
+            <Plus size={14} /> 建立
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4">
+          {/* 隱藏的檔案輸入框 */}
+          <input 
+            type="file" 
+            ref={fileInputRef} 
+            className="hidden" 
+            accept="image/*" 
+            onChange={handleImageUpload} 
+          />
+
+          {Object.keys(destinations).reverse().map((key) => {
+            const dest = destinations[key];
+            return (
+              <div key={key} className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-100 active:scale-[0.98] transition-all cursor-pointer group relative" onClick={() => handleSelectDest(key)}>
+                <div className="h-40 relative overflow-hidden">
+                  <img src={dest.image} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-700" alt={dest.title} />
+                  
+                  {/* 更換圖片按鈕 */}
+                  <button 
+                    onClick={(e) => triggerImagePicker(e, key)}
+                    className="absolute top-3 right-3 z-10 p-2 bg-white/20 backdrop-blur-md border border-white/40 rounded-full text-white hover:bg-white/40 transition-colors"
+                  >
+                    <LucideImage size={16} />
+                  </button>
+
+                  <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent opacity-80" />
+                  <div className="absolute bottom-4 left-5 text-white">
+                    <p className="text-[10px] font-bold opacity-90 flex items-center gap-1 shadow-sm"><MapPin size={10} /> {dest.country}</p>
+                    <h4 className="text-lg font-black drop-shadow-md tracking-wide mt-0.5">{dest.title}</h4>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+
+  const ItineraryPage = () => (
+    <div className="animate-in slide-in-from-right duration-500 pb-28">
+      <header className="px-6 pt-10 pb-4">
+        <div className="flex flex-col items-start">
+          <button 
+            onClick={() => setView('home')} 
+            className="text-[10px] font-bold text-[#507ea4] flex items-center gap-1.5 mb-3 bg-white px-2.5 py-1.5 rounded-lg border border-blue-50 shadow-sm active:scale-95 transition-transform"
+          >
+             <Home size={12} /> 返回首頁
+          </button>
+          <h1 className="text-2xl font-black text-gray-900 tracking-tight">{currentDest.title}</h1>
+        </div>
+      </header>
+
+      <div className="px-6 mb-4">
+        <div className="flex gap-4 border-b border-gray-100 max-w-max mx-auto">
+          {['行程', '交通', '購物', '天氣'].map(tab => (
+            <button
+              key={tab}
+              onClick={() => setActiveTab(tab)}
+              className={`text-[11px] font-bold pb-2 transition-all relative px-1 tracking-wider ${activeTab === tab ? 'text-gray-900' : 'text-gray-300'}`}
+            >
+              {tab}
+              {activeTab === tab && <span className="absolute bottom-0 left-0 w-full h-0.5 bg-[#507ea4] rounded-full" />}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {activeTab === '行程' && (
+        <div className="px-6 space-y-3">
+          <div className="flex gap-2 overflow-x-auto no-scrollbar py-1">
+            {currentDest.itinerary.map((day) => (
+              <button key={day.day} onClick={() => setActiveDay(day.day)} className={`flex-shrink-0 px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all ${activeDay === day.day ? 'bg-[#507ea4] text-white shadow-sm' : 'bg-white text-gray-400 border border-gray-100'}`}>第 {day.day} 天</button>
+            ))}
+          </div>
+          {currentDest.itinerary.find(d => d.day === activeDay)?.items.map((item) => (
+            <div key={item.id} className="bg-white rounded-xl p-4 shadow-sm border border-gray-50">
+              <div className="flex justify-between items-start mb-2">
+                <span className="bg-[#f0f7ff] text-[#507ea4] px-2 py-0.5 rounded-md text-[9px] font-bold flex items-center gap-1 tracking-wide">
+                  {CATEGORY_ICONS[item.type]} {item.type}
+                </span>
+                <button onClick={() => setDestinations(prev => {
+                  const d = {...prev[selectedDestId]};
+                  d.itinerary = d.itinerary.map(day => day.day === activeDay ? {...day, items: day.items.filter(i => i.id !== item.id)} : day);
+                  return {...prev, [selectedDestId]: d};
+                })} className="text-gray-200 hover:text-red-400"><Trash2 size={14}/></button>
+              </div>
+              <h3 className="text-sm font-bold text-gray-800">{item.name}</h3>
+              <p className="text-gray-400 text-[11px] mt-1 leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
+          <button onClick={() => setShowAddItineraryItem(true)} className="w-full bg-white border border-dashed border-gray-200 rounded-xl py-4 flex items-center justify-center gap-2 text-gray-300 text-xs font-bold hover:text-[#507ea4]"><Plus size={16}/> 新增項目</button>
+        </div>
+      )}
+
+      {activeTab === '交通' && (
+        <div className="px-6 space-y-3">
+          {currentDest.transport?.map((item) => (
+            <div key={item.id} className="p-4 bg-white rounded-xl border border-gray-50 shadow-sm relative group">
+              <div className="flex items-center gap-3 mb-2">
+                <div className="bg-[#f0f7ff] p-2 rounded-lg text-[#507ea4]">{item.type === '租車' ? <Key size={16} /> : <Plane size={16} />}</div>
+                <div>
+                  <p className="text-[9px] font-bold text-gray-400 uppercase tracking-widest">{item.type}</p>
+                  <h4 className="text-xs font-bold text-gray-800">{item.provider}</h4>
+                </div>
+              </div>
+              <div className="space-y-0.5 ml-10">
+                <p className="text-[11px] text-gray-500 flex items-center gap-2"><Info size={10} className="text-[#507ea4]" /> {item.detail}</p>
+                <p className="text-[11px] text-gray-500 flex items-center gap-2"><MapPin size={10} className="text-[#507ea4]" /> {item.location}</p>
+              </div>
+              <button onClick={() => setDestinations(prev => ({...prev, [selectedDestId]: {...prev[selectedDestId], transport: prev[selectedDestId].transport.filter(t => t.id !== item.id)}}))} className="absolute top-4 right-4 text-gray-200 hover:text-red-400"><Trash2 size={14}/></button>
+            </div>
+          ))}
+          <button onClick={() => setShowTransportAdd(true)} className="w-full bg-[#507ea4] text-white py-3 rounded-xl text-xs font-bold shadow-md">新增交通資訊</button>
+        </div>
+      )}
+
+      {activeTab === '購物' && (
+        <div className="px-6 space-y-2">
+          {currentDest.shopping.map((item) => (
+            <div key={item.id} className="flex items-center justify-between p-3 bg-white rounded-xl border border-gray-50">
+              <div className="flex items-center gap-3">
+                <button onClick={() => setDestinations(prev => ({...prev, [selectedDestId]: {...prev[selectedDestId], shopping: prev[selectedDestId].shopping.map(s => s.id === item.id ? {...s, completed: !s.completed} : s)}}))} className={`w-4 h-4 rounded-full border flex items-center justify-center transition-all ${item.completed ? 'bg-green-500 border-green-500 text-white' : 'border-gray-200'}`}>{item.completed && <CheckCircle2 size={12} />}</button>
+                <span className={`text-xs font-bold ${item.completed ? 'line-through text-gray-300' : 'text-gray-700'}`}>{item.name}</span>
+              </div>
+              <button onClick={() => setDestinations(prev => ({...prev, [selectedDestId]: {...prev[selectedDestId], shopping: prev[selectedDestId].shopping.filter(s => s.id !== item.id)}}))} className="text-gray-200 hover:text-red-400"><Trash2 size={14}/></button>
+            </div>
+          ))}
+          <button onClick={() => setShowShoppingAdd(true)} className="w-full bg-[#507ea4] text-white py-3 rounded-xl text-xs font-bold mt-2">新增購物項目</button>
+        </div>
+      )}
+
+      {activeTab === '天氣' && (
+        <div className="px-6 space-y-3">
+           {currentDest.weather.map((w, i) => (
+            <div key={i} className="bg-white rounded-xl p-4 flex justify-between items-center border border-gray-50 shadow-sm">
+              <div>
+                <p className="text-[9px] font-bold text-gray-400 mb-1">{w.date}</p>
+                <p className="text-base font-black text-gray-800 tracking-tight">{w.temp}</p>
+              </div>
+              <div className="text-right">
+                <CloudSun size={20} className="text-[#507ea4] mb-1 ml-auto"/>
+                <p className="text-[9px] font-bold text-blue-400 tracking-wide">降雨 {w.rain}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div className="min-h-screen bg-[#f8fafd] font-['Noto_Serif_TC'] text-gray-800 max-w-[420px] mx-auto relative shadow-2xl overflow-hidden border-x border-gray-100">
+      <main className="min-h-screen">{view === 'home' ? <HomePage /> : <ItineraryPage />}</main>
+
+      {/* 底部導航欄：Hyper-Glassmorphism */}
+      {view === 'itinerary' && (
+        <div className="fixed bottom-8 left-1/2 -translate-x-1/2 w-[35%] z-40">
+          <div className="absolute inset-x-2 inset-y-2 bg-gradient-to-br from-blue-300/30 via-purple-300/20 to-pink-300/30 blur-3xl rounded-full -z-10 animate-pulse" />
+          
+          <div className="bg-white/5 backdrop-blur-[50px] border-t border-l border-white/60 border-r border-b border-white/20 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.15)] rounded-full px-3 py-3.5 flex justify-center gap-2 items-center">
+            {[{t:'行程', i:<MapPin size={18}/>}, {t:'交通', i:<Car size={18}/>}, {t:'購物', i:<ShoppingBag size={18}/>}, {t:'天氣', i:<CloudSun size={18}/>}].map(nav => (
+              <button 
+                key={nav.t} 
+                onClick={() => setActiveTab(nav.t)} 
+                className={`flex flex-col items-center transition-all duration-500 active:scale-75 flex-1 ${activeTab === nav.t ? 'text-[#507ea4] scale-110 drop-shadow-[0_4px_10px_rgba(80,126,164,0.3)]' : 'text-gray-500/30 hover:text-gray-500/50'}`}
+              >
+                <div className="flex items-center justify-center h-5">{nav.i}</div>
+                <span className="text-[10px] font-bold tracking-tight leading-none mt-1">{nav.t}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Modals */}
+      {showCreateDest && (
+        <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in">
+          <div className="bg-white w-full max-w-[300px] rounded-2xl p-5 shadow-2xl border border-gray-50">
+            <h3 className="text-base font-black text-gray-800 mb-4 tracking-tight">開始新旅程</h3>
+            <div className="space-y-3 mb-5">
+              <input type="text" value={newDest.title} onChange={(e) => setNewDest({...newDest, title: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="行程名稱" />
+              <input type="text" value={newDest.country} onChange={(e) => setNewDest({...newDest, country: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="旅遊地點" />
+            </div>
+            <button onClick={createNewDestination} className="w-full bg-[#507ea4] text-white py-3 rounded-lg text-xs font-bold shadow-md mb-2">建立行程</button>
+            <button onClick={() => setShowCreateDest(false)} className="w-full py-1 text-[10px] text-gray-300 font-bold">取消</button>
+          </div>
+        </div>
+      )}
+
+      {showAddItineraryItem && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in">
+          <div className="bg-white w-full max-w-[300px] rounded-2xl p-5 shadow-2xl">
+            <h3 className="text-base font-black text-gray-800 mb-4">Day {activeDay} 行程</h3>
+            <div className="space-y-3">
+              <input type="text" value={newItineraryItem.name} onChange={(e) => setNewItineraryItem({...newItineraryItem, name: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="景點名稱" />
+              <textarea value={newItineraryItem.desc} onChange={(e) => setNewItineraryItem({...newItineraryItem, desc: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold h-16 resize-none" placeholder="簡單描述..." />
+              <button onClick={() => {
+                const newItem = { id: Date.now(), ...newItineraryItem };
+                setDestinations(prev => {
+                  const d = {...prev[selectedDestId]};
+                  d.itinerary = d.itinerary.map(day => day.day === activeDay ? {...day, items: [...day.items, newItem]} : day);
+                  return {...prev, [selectedDestId]: d};
+                });
+                setShowAddItineraryItem(false);
+              }} className="w-full bg-[#507ea4] text-white py-3 rounded-lg text-xs font-bold">儲存項目</button>
+              <button onClick={() => setShowAddItineraryItem(false)} className="w-full py-1 text-[10px] text-gray-300 font-bold">關閉</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showTransportAdd && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in">
+          <div className="bg-white w-full max-w-[300px] rounded-3xl p-5 shadow-2xl border border-gray-50">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-base font-black text-gray-800 tracking-tight">新增交通</h3>
+              <button onClick={() => setShowTransportAdd(false)} className="text-gray-300"><X size={18}/></button>
+            </div>
+            <div className="space-y-2.5">
+              <div className="flex gap-2">
+                {['租車', '大眾運輸'].map(type => (
+                  <button key={type} onClick={() => setNewTransport({...newTransport, type})} className={`flex-1 py-2 rounded-lg text-[10px] font-bold transition-all ${newTransport.type === type ? 'bg-[#507ea4] text-white' : 'bg-gray-50 text-gray-400 border border-gray-100'}`}>{type}</button>
+                ))}
+              </div>
+              <input type="text" value={newTransport.provider} onChange={(e) => setNewTransport({...newTransport, provider: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="業者名稱" />
+              <input type="text" value={newTransport.detail} onChange={(e) => setNewTransport({...newTransport, detail: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="預約號碼" />
+              <input type="text" value={newTransport.location} onChange={(e) => setNewTransport({...newTransport, location: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold" placeholder="取/上車地點" />
+              <button onClick={() => {
+                const item = { id: Date.now(), ...newTransport };
+                setDestinations(prev => ({...prev, [selectedDestId]: {...prev[selectedDestId], transport: [...(prev[selectedDestId].transport || []), item]}}));
+                setShowTransportAdd(false);
+              }} className="w-full bg-[#507ea4] text-white py-3 rounded-lg text-xs font-bold shadow-md mt-2">儲存資訊</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showShoppingAdd && (
+        <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100] flex items-center justify-center p-6 animate-in fade-in">
+          <div className="bg-white w-full max-w-[280px] rounded-2xl p-5 shadow-2xl">
+            <h3 className="text-base font-black text-gray-800 mb-4 tracking-tight">新增待買</h3>
+            <input type="text" value={newShopItem.name} onChange={(e) => setNewShopItem({...newShopItem, name: e.target.value})} className="w-full bg-gray-50 border border-gray-100 rounded-lg p-3 outline-none text-xs font-bold mb-4" placeholder="品名" />
+            <button onClick={() => {
+              const item = { id: Date.now(), name: newShopItem.name, completed: false };
+              setDestinations(prev => ({...prev, [selectedDestId]: {...prev[selectedDestId], shopping: [...prev[selectedDestId].shopping, item]}}));
+              setShowShoppingAdd(false);
+            }} className="w-full bg-[#507ea4] text-white py-3 rounded-lg text-xs font-bold shadow-md">加入</button>
+            <button onClick={() => setShowShoppingAdd(false)} className="w-full py-2 mt-1 text-[10px] text-gray-300 font-bold">取消</button>
+          </div>
+        </div>
+      )}
+
+      <style dangerouslySetInnerHTML={{ __html: `
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+        @keyframes slide-in-from-right { from { transform: translateX(100%); } to { transform: translateX(0); } }
+        .animate-in { animation: fade-in 0.3s ease-out; }
+      `}} />
+    </div>
+  );
+};
+
+export default App;
